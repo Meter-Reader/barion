@@ -68,24 +68,24 @@ module Barion
     include ::Barion::Currencies
     include ::Barion::JsonSerializer
 
-    enum locale: { 'cs-CZ': 'cs-CZ',
-                   'de-DE': 'de-DE',
-                   'en-US': 'en-US',
-                   'es-ES': 'es-ES',
-                   'fr-FR': 'fr-FR',
-                   'hu-HU': 'hu-HU',
-                   'sk-SK': 'sk-SK',
-                   'sl-SI': 'sl-SI' }, _default: 'hu-HU'
-    enum challenge_preference: {
+    enum :locale, { 'cs-CZ': 'cs-CZ',
+                    'de-DE': 'de-DE',
+                    'en-US': 'en-US',
+                    'es-ES': 'es-ES',
+                    'fr-FR': 'fr-FR',
+                    'hu-HU': 'hu-HU',
+                    'sk-SK': 'sk-SK',
+                    'sl-SI': 'sl-SI' }, default: 'hu-HU'
+    enum :challenge_preference, {
       no_preference: 0,
       challenge_required: 10,
       no_challenge_needed: 20
-    }, _default: :no_preference
-    enum recurrence_result: %i[none successful failed not_found], _prefix: true
-    enum payment_type: %i[immediate reservation delayed_capture], _default: :immediate
-    enum funding_sources: { all: 0, balance: 1 }, _suffix: true, _default: :all
-    enum recurrence_type: { one_click: 1, merchant_initiated: 2, recurring: 3 }
-    enum status: {
+    }, default: :no_preference
+    enum :recurrence_result, %i[none successful failed not_found], prefix: true
+    enum :payment_type, %i[immediate reservation delayed_capture], default: :immediate
+    enum :funding_sources, { all: 0, balance: 1 }, suffix: true, default: :all
+    enum :recurrence_type, { one_click: 1, merchant_initiated: 2, recurring: 3 }
+    enum :status, {
       initial: 0,
       prepared: 10,
       started: 20,
@@ -98,14 +98,14 @@ module Barion
       failed: 50,
       partially_succeeded: 60,
       expired: 70
-    }, _default: :initial
+    }, default: :initial
     attribute :payment_window, :integer, default: 30.minutes.to_i
     attribute :guest_check_out, :boolean, default: true
     attribute :initiate_recurrence, :boolean, default: false
     attribute :phone_number, :string
     attribute :home_number, :string
     attribute :checksum, :string
-    enum funding_source: { balance: 1, bank_card: 2, bank_transfer: 3 }, _suffix: true
+    enum :funding_source, { balance: 1, bank_card: 2, bank_transfer: 3 }, suffix: true
 
     has_many :payment_transactions,
              inverse_of: :payment,

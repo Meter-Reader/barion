@@ -64,18 +64,18 @@ module Barion
 
     private
 
-    def convert_keys(hash, map, &block)
+    def convert_keys(hash, map, &)
       hash.transform_keys! { |k| map.fetch(k.to_sym, k) unless k.nil? }
-      hash.transform_keys!(&block) if block_given?
+      hash.transform_keys!(&) if block_given?
     end
 
-    def convert_values(hash, map, &block)
+    def convert_values(hash, map, &)
       hash.each do |k, v|
         ks = k.to_sym
         hash[k] = send(map[ks], ks, v) if v.present? && map.key?(ks) && respond_to?(map[ks], true)
       end
       hash_exceptions = hash.slice(*map[:_except])
-      hash.transform_values!(&block) if block_given?
+      hash.transform_values!(&) if block_given?
       hash.merge!(hash_exceptions)
     end
 

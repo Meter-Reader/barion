@@ -36,43 +36,43 @@ module Barion
     include ::Barion::JsonSerializer
 
     attribute :account_is, :string
-    enum account_change_indicator: {
+    enum :account_change_indicator, {
       changed_during_this_transaction: 0,
       less_than_30_days: 10,
       between_30_and_60_days: 20,
       more_than_60_days: 30
-    }, _default: 0, _prefix: true
+    }, default: 0, prefix: true
     attribute :account_created, :datetime
-    enum account_creation_indicator: {
+    enum :account_creation_indicator, {
       no_account: 0,
       created_during_this_transaction: 10,
       less_than_30_days: 20,
       between_30_and_60_days: 30,
       more_than_60_days: 40
-    }, _default: 0, _prefix: true
+    }, default: 0, prefix: true
     attribute :account_last_changed, :datetime
-    enum password_change_indicator: {
+    enum :password_change_indicator, {
       no_change: 0,
       changed_during_this_transaction: 10,
       less_than_30_days: 20,
       between_30_and_60_days: 30,
       more_than_60_days: 40
-    }, _default: 0, _prefix: true
+    }, default: 0, prefix: true
     attribute :password_last_changed, :datetime
     attribute :payment_method_added, :boolean
     attribute :provision_attempts, :integer
     attribute :purchases_in_the_last_6_months, :integer
     attribute :shipping_address_added, :datetime
-    enum shipping_address_usage_indicator: {
+    enum :shipping_address_usage_indicator, {
       this_transaction: 0,
       less_than_30_days: 10,
       between_30_and_60_days: 20,
       more_than_60_days: 30
-    }, _default: 0
-    enum suspicious_activity_indicator: {
+    }, default: 0
+    enum :suspicious_activity_indicator, {
       no_suspicious_activity_observed: 0,
       suspicious_activity_observed: 10
-    }, _default: 0
+    }, default: 0
     attribute :transactional_activity_per_day, :integer
     attribute :transactional_activity_per_year, :integer
 

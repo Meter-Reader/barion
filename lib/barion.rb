@@ -30,7 +30,7 @@ module Barion
   #     conf.poskey = 'test'
   #     conf.sandbox = true
   #   end
-  def self.config(&_block)
+  def self.config(&)
     return Barion::Config.instance unless block_given?
 
     yield(Barion::Config.instance)

@@ -41,14 +41,14 @@ module Barion
     include ::Barion::Currencies
     include ::Barion::JsonSerializer
 
-    enum status: {
+    enum :status, {
       prepared: 0, started: 1, succeeded: 2, timeout: 3, shop_is_deleted: 4,
       shop_is_closed: 5, rejected: 6, rejected_by_shop: 12, storno: 13, reserved: 14,
       deleted: 15, expired: 16, authorized: 17, reversed: 18, invalid_payment_record: 210,
       payment_time_out: 211, invalid_payment_status: 212,
       payment_sender_or_recipient_is_invalid: 213, unknown: 255
-    }, _default: :prepared
-    enum transaction_type: {
+    }, default: :prepared
+    enum :transaction_type, {
       shop: 1, transfer_to_existing_user: 2, transfer_to_technical_account: 3,
       reserve: 16, storno_reserve: 17, card_processing_fee: 21, gateway_fee: 22,
       card_processing_fee_storno: 23, unspecified: 100, card_payment: 150,

@@ -30,24 +30,24 @@ module Barion
   class Purchase < ApplicationRecord
     include ::Barion::JsonSerializer
 
-    enum availability_indicator: {
+    enum :availability_indicator, {
       merchandise_available: 0,
       future_availability: 10
-    }, _default: :merchandise_available
+    }, default: :merchandise_available
 
     attr_accessor :delivery_email_address
 
-    enum delivery_timeframe: {
+    enum :delivery_timeframe, {
       electronic_delivery: 0,
       same_day_shipping: 10,
       overnight_shipping: 20,
       two_day_or_more_shipping:	30
     }
-    enum re_order_indicator: {
+    enum :re_order_indicator, {
       first_time_ordered: 0,
       reordered: 10
     }
-    enum shipping_address_indicator: {
+    enum :shipping_address_indicator, {
       ship_to_cardholders_billing_address: 0,
       ship_to_another_verified_address: 10,
       ship_to_different_address: 20,
@@ -56,7 +56,7 @@ module Barion
       travel_and_event_tickets: 50,
       other: 60
     }
-    enum purchase_type: {
+    enum :purchase_type, {
       goods_and_service_purchase: 0,
       check_acceptance: 1,
       account_funding: 2,
