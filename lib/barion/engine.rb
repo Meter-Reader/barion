@@ -15,6 +15,10 @@ module Barion
     initializer 'barion.config', before: :load_config_initializers do |app|
       app.config.barion = Barion.config
     end
+
+    config.after_initialize do
+      require 'barion/spree' if defined?(::Spree::PaymentMethod)
+    end
   end
 
   ActiveSupport.on_load(:action_view) do

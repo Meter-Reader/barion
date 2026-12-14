@@ -4,7 +4,7 @@ require 'barion/engine' if defined?(Rails::Engine)
 require 'barion/config'
 
 # Main module of Barion engine
-# rubocop:disable Metrics/ModuleLength
+# rubocop:disable-next Metrics/ModuleLength
 module Barion
   BASE_URL = {
     test: 'https://api.test.barion.com',
@@ -332,4 +332,3 @@ module Barion
     end
   end
 end
-# rubocop:enable Metrics/ModuleLength

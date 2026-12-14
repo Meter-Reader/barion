@@ -8,8 +8,9 @@ module Barion
     def callback
       @payment = ::Barion::Payment.find_by_payment_id(payment_params)
       if @payment.present?
-        head :ok
         @payment.refresh_state
+        ::ActiveSupport::Notifications.instrument('barion.payment.state_refreshed', payment: @payment)
+        head :ok
       else
         head :unprocessable_entity
       end
@@ -17,6 +18,7 @@ module Barion
 
     def land
       @payment = ::Barion::Payment.find_by_payment_id(payment_params)
+      ::ActiveSupport::Notifications.instrument('barion.payment.landed', payment: @payment) if @payment.present?
     end
 
     private

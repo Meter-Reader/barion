@@ -208,9 +208,16 @@ module Barion
       self.checksum = gen_checksum
     end
 
+    attr_writer :sandbox
+    attr_accessor :acronym
+
+    def sandbox?
+      @sandbox.nil? ? ::Barion.config.sandbox? : !!@sandbox
+    end
+
     def execute
       if valid?
-        ::Barion.config.endpoint['v2/Payment/Start'].post(
+        api_endpoint['v2/Payment/Start'].post(
           as_json.to_json,
           { content_type: :json, accept: :json }
         ) { |response, request, _result| handle_response(response, request) }
@@ -220,7 +227,7 @@ module Barion
     end
 
     def refresh_state
-      ::Barion.config.endpoint['v2/Payment/GetPaymentState'].get(
+      api_endpoint['v2/Payment/GetPaymentState'].get(
         {
           params: {
             POSKey: poskey,
@@ -228,6 +235,30 @@ module Barion
           }
         }
       ) { |response, request, _| handle_response(response, request) }
+    end
+
+    def finish_reservation(transactions = nil)
+      payload = {
+        POSKey: poskey,
+        PaymentId: payment_id,
+        Transactions: format_finish_reservation_transactions(transactions)
+      }
+      api_endpoint['v2/Payment/FinishReservation'].post(
+        payload.to_json,
+        { content_type: :json, accept: :json }
+      ) { |response, request, _result| handle_response(response, request) }
+    end
+
+    def refund(transactions_to_refund = nil, comment: nil)
+      payload = {
+        POSKey: poskey,
+        PaymentId: payment_id,
+        TransactionsToRefund: format_refund_transactions(transactions_to_refund, comment: comment)
+      }
+      api_endpoint['v2/Payment/Refund'].post(
+        payload.to_json,
+        { content_type: :json, accept: :json }
+      ) { |response, request, _result| handle_response(response, request) }
     end
 
     def serialize_options
@@ -279,11 +310,10 @@ module Barion
 
     protected
 
-    # rubocop:disable Lint/UselessMethodDefinition
+    # rubocop:disable-next Lint/UselessMethodDefinition
     def checksum=(value)
       super
     end
-    # rubocop:enable Lint/UselessMethodDefinition
 
     def handle_response(response, request)
       case response.code
@@ -292,6 +322,7 @@ module Barion
         refresh_checksum
         _bypass_readonly do
           save
+          update_column(:checksum, gen_checksum) if persisted?
         end
         true
       when 301, 302, 307
@@ -317,21 +348,25 @@ module Barion
 
     def set_defaults
       self.poskey = ::Barion.config.poskey if poskey.nil?
-      self.callback_url = ::Barion::Engine.routes.url_helpers.gateway_callback_url
-      self.redirect_url = ::Barion::Engine.routes.url_helpers.gateway_back_url
+      return unless ::Barion::Engine.routes.default_url_options[:host].present?
+
+      self.callback_url ||= ::Barion::Engine.routes.url_helpers.gateway_callback_url
+      self.redirect_url ||= ::Barion::Engine.routes.url_helpers.gateway_back_url
     end
 
     def create_payment_request_id
       return unless payment_request_id.nil?
 
-      self.payment_request_id = "#{::Barion.config.acronym}#{::Time.now.to_f.to_s.gsub('.',
-                                                                                       '')}"
+      prefix = acronym.nil? ? ::Barion.config.acronym : acronym
+      self.payment_request_id = "#{prefix}#{::Time.now.to_f.to_s.gsub('.', '')}"
     end
 
     def gen_checksum
       ::Digest::SHA512.hexdigest(as_json.to_json)
     end
 
+    # rubocop:disable-next Naming/PredicateMethod
+    # rubocop:disable Naming/PredicateMethod
     def validate_checksum
       if checksum.present? && checksum != gen_checksum
         raise ::Barion::TamperedData, "checksum: #{refresh_checksum}, json: #{as_json}"
@@ -339,8 +374,43 @@ module Barion
 
       true
     end
+    # rubocop:enable Naming/PredicateMethod
 
     private
+
+    def api_endpoint
+      ::Barion.config.endpoint(sandbox: sandbox?)
+    end
+
+    def format_finish_reservation_transactions(transactions)
+      return transactions if transactions.present?
+
+      payment_transactions.map do |tx|
+        { 'POSTransactionId' => tx.pos_transaction_id, 'Total' => tx.total.to_f }
+      end
+    end
+
+    def format_refund_transactions(transactions_to_refund, comment:)
+      if transactions_to_refund.is_a?(Numeric)
+        first_tx = payment_transactions.first
+        raise ArgumentError, 'Payment has no transactions to refund' if first_tx.nil?
+
+        return [refund_transaction_hash(first_tx, transactions_to_refund.to_f, comment)]
+      end
+
+      return transactions_to_refund if transactions_to_refund.present?
+
+      payment_transactions.map { |item| refund_transaction_hash(item, item.total.to_f, comment) }
+    end
+
+    def refund_transaction_hash(transaction, amount, comment)
+      {
+        'TransactionId' => transaction.transaction_id,
+        'POSTransactionId' => transaction.pos_transaction_id,
+        'AmountToRefund' => amount,
+        'Comment' => comment
+      }.compact
+    end
 
     def _bypass_readonly
       @_bypass_readonly = true

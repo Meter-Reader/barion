@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'rest-client'
 require 'singleton'
 
 module Barion
@@ -54,9 +55,12 @@ module Barion
     # Delegates to the sandbox? method to determine the current state.
     #
     # @return [Boolean] true if in sandbox mode, false otherwise
+    # rubocop:disable-next Naming/PredicateMethod
+    # rubocop:disable Naming/PredicateMethod
     def sandbox
       sandbox?
     end
+    # rubocop:enable Naming/PredicateMethod
 
     # Returns the current sandbox mode setting.
     #
@@ -106,8 +110,8 @@ module Barion
     #
     # @return [Object] a new instance of the REST client class initialized with
     #   the appropriate base URL for the current environment.
-    def endpoint
-      env = sandbox? ? :test : :prod
+    def endpoint(sandbox: sandbox?)
+      env = sandbox ? :test : :prod
       rest_client_class.new ::Barion::BASE_URL[env]
     end
 

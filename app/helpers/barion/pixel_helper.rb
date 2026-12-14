@@ -7,6 +7,7 @@ module Barion
   # Provides functions for Barion Pixel implementations in views
   module PixelHelper
     include ActionView::Helpers::TagHelper
+
     def pixel_basic_js
       javascript_tag %(
       window["bp"] = window["bp"] || function () {(window["bp"].q = window["bp"].q || []).push(arguments);};

@@ -3,7 +3,7 @@
 # Creates Barion::Payment record persistency
 class CreateBarionPayments < ActiveRecord::Migration[6.0]
   def change
-    # rubocop:disable Metrics/BlockLength
+    # rubocop:disable-next Metrics/BlockLength
     create_table :barion_payments do |t|
       t.string :poskey, index: true, null: false
       t.integer :payment_type, index: true, default: 0, null: false
@@ -54,6 +54,5 @@ class CreateBarionPayments < ActiveRecord::Migration[6.0]
 
       t.timestamps
     end
-    # rubocop:enable Metrics/BlockLength
   end
 end

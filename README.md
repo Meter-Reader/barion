@@ -172,6 +172,92 @@ payment.refresh_state
 
 You can read more about this callback mechanism at <https://docs.barion.com/Callback_mechanism>.
 
+#### Finishing reservations and refunds
+
+For `reservation` or `delayed_capture` payments, you can capture the reserved amount:
+
+```ruby
+# Captures all transactions on the payment
+payment.finish_reservation
+
+# Or specify custom transaction amounts
+payment.finish_reservation([{ 'POSTransactionId' => 'TX-1', 'Total' => 15.0 }])
+```
+
+To refund a succeeded payment (full or partial):
+
+```ruby
+# Refund a specific amount on the first transaction (with an optional comment)
+payment.refund(10.0, comment: 'Customer request')
+
+# Refund all transactions in full
+payment.refund
+```
+
+#### Per-payment credentials and environment
+
+While `::Barion.config` provides global defaults, individual `::Barion::Payment` instances can override `poskey`, `sandbox`, and `acronym` (for example in multi-store setups):
+
+```ruby
+payment = ::Barion::Payment.new(poskey: 'store-poskey', acronym: 'STORE1')
+payment.sandbox = false
+```
+
+#### Callback and landing notifications
+
+When `MainController#callback` refreshes a payment's state or `MainController#land` is visited, the engine emits `ActiveSupport::Notifications` events:
+
+* `barion.payment.state_refreshed` (payload: `{ payment: @payment }`)
+* `barion.payment.landed` (payload: `{ payment: @payment }`)
+
+```ruby
+ActiveSupport::Notifications.subscribe('barion.payment.state_refreshed') do |*args|
+  event = ActiveSupport::Notifications::Event.new(*args)
+  payment = event.payload[:payment]
+  # React to payment state change
+end
+```
+
+### Spree Commerce 5.x Integration
+
+This gem includes an optional Spree 5.x `PaymentMethod` adapter (`Barion::Spree::PaymentMethod`, also aliased as `Spree::Gateway::Barion` when `Spree::Gateway` is defined). It loads automatically when `Spree::PaymentMethod` is present, or you can require it explicitly:
+
+```ruby
+require 'barion/spree'
+```
+
+#### Setup in a Spree 5.x app
+
+1. Install migrations and mount the engine:
+
+```bash
+bundle exec rails barion:install:migrations
+bundle exec rails db:migrate SCOPE=barion
+```
+
+```ruby
+# config/routes.rb
+mount ::Barion::Engine, at: '/barion'
+```
+
+1. In Spree Admin, create a new Payment Method using `Barion::Spree::PaymentMethod` (or `Spree::Gateway::Barion`) and configure its preferences:
+   * `poskey`: Your Barion shop POSKey
+   * `publickey`: Your Barion shop PublicKey
+   * `pixel_id`: Your Barion Pixel ID
+   * `sandbox`: `true` for Test shop, `false` for Production (default: `true`)
+   * `default_payee`: Registered Barion wallet email address for your shop
+   * `acronym`: Optional prefix for generated `payment_request_id` values
+
+#### Supported gateway operations
+
+* `authorize` — starts a `reservation` payment and returns `gateway_url` in `response.params['gateway_url']`
+* `purchase` — starts an `immediate` payment and returns `gateway_url` in `response.params['gateway_url']`
+* `capture` — calls `finish_reservation` on a reserved payment
+* `credit` — calls `refund` for full or partial refunds
+* `void` / `cancel` — releases a reservation (`Total: 0.0`) or refunds a succeeded payment
+
+When Barion posts to `callback`, `Barion::Spree::CallbackSubscriber` automatically listens to `barion.payment.state_refreshed` and transitions the matching `Spree::Payment` (`complete!`, `pend!`, `failure!`, or `void!`).
+
 #### Payment successful
 
 When a payment is completed at the Barion Gateway it will automatically redirect the user back to your application. By default every payment request will held this redirect URL, which points to this gem's `:gateway_back` route.
