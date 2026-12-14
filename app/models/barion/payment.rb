@@ -366,7 +366,7 @@ module Barion
     end
 
     # rubocop:disable-next Naming/PredicateMethod
-    # rubocop:disable Naming/PredicateMethod
+    # rubocop:disable-next Naming/PredicateMethod
     def validate_checksum
       if checksum.present? && checksum != gen_checksum
         raise ::Barion::TamperedData, "checksum: #{refresh_checksum}, json: #{as_json}"
@@ -374,7 +374,6 @@ module Barion
 
       true
     end
-    # rubocop:enable Naming/PredicateMethod
 
     private
 

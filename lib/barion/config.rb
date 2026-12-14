@@ -56,11 +56,10 @@ module Barion
     #
     # @return [Boolean] true if in sandbox mode, false otherwise
     # rubocop:disable-next Naming/PredicateMethod
-    # rubocop:disable Naming/PredicateMethod
+    # rubocop:disable-next Naming/PredicateMethod
     def sandbox
       sandbox?
     end
-    # rubocop:enable Naming/PredicateMethod
 
     # Returns the current sandbox mode setting.
     #

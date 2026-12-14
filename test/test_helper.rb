@@ -50,6 +50,6 @@ require 'English'
 VCR.configure do |config|
   config.cassette_library_dir = 'test/recorded_ios'
   config.hook_into :webmock
-  config.filter_sensitive_data('<POSKEY>') { ENV.fetch('TEST_POSKEY') }
-  config.filter_sensitive_data('<PAYEE>') { ENV.fetch('TEST_PAYEE') }
+  config.filter_sensitive_data('<POSKEY>') { ENV.fetch('TEST_POSKEY', 'test_poskey') }
+  config.filter_sensitive_data('<PAYEE>') { ENV.fetch('TEST_PAYEE', 'test@example.com') }
 end
