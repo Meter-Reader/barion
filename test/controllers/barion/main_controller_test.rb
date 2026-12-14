@@ -35,6 +35,31 @@ module Barion
       end
     end
 
+    def test_gateway_callback_refreshes_state_and_emits_notification
+      events = []
+      subscriber = ::ActiveSupport::Notifications.subscribe('barion.payment.state_refreshed') do |*args|
+        events << ::ActiveSupport::Notifications::Event.new(*args)
+      end
+
+      VCR.turned_off do
+        stub_request(:get, 'https://api.test.barion.com/v2/Payment/GetPaymentState')
+          .with(query: { 'POSKey' => @payment.poskey, 'PaymentId' => @payment.payment_id })
+          .to_return(
+            status: 200,
+            body: { PaymentId: @payment.payment_id, Status: 'Succeeded' }.to_json
+          )
+
+        post barion.gateway_callback_url, params: { paymentId: @payment.payment_id }
+
+        assert_response :ok
+        assert_predicate @payment.reload, :succeeded?
+        assert_equal 1, events.size
+        assert_equal @payment, events.first.payload[:payment]
+      end
+    ensure
+      ::ActiveSupport::Notifications.unsubscribe(subscriber) if subscriber
+    end
+
     def test_gateway_back
       get barion.gateway_back_url, params: {
         paymentId: @payment.payment_id

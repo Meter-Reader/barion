@@ -179,6 +179,109 @@ module Barion
       ::Spree.send(:remove_const, :Payment) if Object.const_defined?(:Spree) && ::Spree.const_defined?(:Payment)
     end
 
+    def test_finish_reservation_and_refund_defaults_and_errors
+      payment = create_persisted_payment(payment_id: 'def-pay-1', status: :reserved, total: 40.0)
+      expected_total = payment.payment_transactions.first.total.to_f
+
+      VCR.turned_off do
+        stub_request(:post, 'https://api.test.barion.com/v2/Payment/FinishReservation')
+          .with do |req|
+            body = JSON.parse(req.body)
+            body['Transactions'] == [{ 'POSTransactionId' => 'TX-1', 'Total' => expected_total }]
+          end
+          .to_return(status: 200, body: { IsSuccessful: true, PaymentId: 'def-pay-1', Status: 'Succeeded' }.to_json)
+
+        assert payment.finish_reservation
+
+        stub_request(:post, 'https://api.test.barion.com/v2/Payment/Refund')
+          .with do |req|
+            body = JSON.parse(req.body)
+            body['TransactionsToRefund'].first['AmountToRefund'].to_d == expected_total.to_d
+          end
+          .to_return(status: 200, body: { PaymentId: 'def-pay-1', RefundedTransactions: [] }.to_json)
+
+        assert payment.refund
+
+        stub_request(:post, 'https://api.test.barion.com/v2/Payment/Refund')
+          .to_return(status: 301, body: '')
+
+        assert_raises(::Barion::Error) { payment.refund }
+      end
+
+      empty_payment = ::Barion::Payment.new(poskey: 'k')
+
+      assert_raises(ArgumentError) { empty_payment.refund(10.0) }
+    end
+
+    def test_gateway_error_and_validation_failure_paths
+      invalid_response = @gateway.purchase(1000, nil, order_id: 'R1', payee: '')
+
+      refute_predicate invalid_response, :success?
+      refute_predicate @gateway.capture(1000, 'missing-id'), :success?
+
+      VCR.turned_off do
+        stub_request(:post, 'https://api.test.barion.com/v2/Payment/Start')
+          .to_return(
+            status: 400,
+            body: { Errors: [{ Title: 'Bad Request', Description: 'Invalid', ErrorCode: '1000' }] }.to_json
+          )
+
+        error_response = @gateway.purchase(
+          1000,
+          nil,
+          order_id: 'R2',
+          items: [{ name: 'Item', description: 'Desc', quantity: 1, unit: 'db', unit_price: 10.0, item_total: 10.0 }]
+        )
+
+        refute_predicate error_response, :success?
+
+        create_persisted_payment(payment_id: 'err-pay-1', status: :reserved, total: 10.0)
+        stub_request(:post, 'https://api.test.barion.com/v2/Payment/FinishReservation')
+          .to_return(
+            status: 400,
+            body: { Errors: [{ Title: 'Bad Request', Description: 'Cannot capture', ErrorCode: '1001' }] }.to_json
+          )
+
+        capture_err = @gateway.capture(1000, 'err-pay-1')
+
+        refute_predicate capture_err, :success?
+      end
+    end
+
+    def test_cancel_for_missing_succeeded_and_reserved_payments
+      refute_predicate @gateway.cancel('nonexistent-id'), :success?
+
+      create_persisted_payment(payment_id: 'can-suc-1', status: :succeeded, total: 25.0)
+      create_persisted_payment(payment_id: 'can-res-1', status: :reserved, total: 25.0)
+
+      VCR.turned_off do
+        stub_request(:post, 'https://api.test.barion.com/v2/Payment/Refund')
+          .to_return(status: 200, body: { PaymentId: 'can-suc-1', RefundedTransactions: [] }.to_json)
+
+        assert_predicate @gateway.cancel('can-suc-1'), :success?
+
+        stub_request(:post, 'https://api.test.barion.com/v2/Payment/FinishReservation')
+          .to_return(status: 200, body: { IsSuccessful: true, PaymentId: 'can-res-1', Status: 'Canceled' }.to_json)
+
+        assert_predicate @gateway.cancel('can-res-1'), :success?
+      end
+    end
+
+    def test_spree_install_sets_gateway_constant_and_gift_card_nil_currency
+      Object.const_set(:Spree, Module.new) unless Object.const_defined?(:Spree)
+      ::Spree.const_set(:Gateway, Module.new) unless ::Spree.const_defined?(:Gateway)
+
+      ::Barion::Spree.install!
+
+      assert_equal ::Barion::Spree::PaymentMethod, ::Spree::Gateway::Barion
+
+      gcp = ::Barion::GiftCardPurchase.new(amount: 12.34, count: 1)
+
+      assert_in_delta(12.34, gcp.amount)
+    ensure
+      ::Spree.send(:remove_const, :Gateway) if Object.const_defined?(:Spree) && ::Spree.const_defined?(:Gateway)
+    end
+
     private
 
     def create_persisted_payment(payment_id:, status:, total:)
