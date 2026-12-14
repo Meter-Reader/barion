@@ -58,7 +58,17 @@ module Barion
       bank_transfer_payment_fee: 203
     }
 
-    belongs_to :payment, inverse_of: :payment_transactions
+    belongs_to :payment, inverse_of: :payment_transactions, optional: true
+    belongs_to :parent_transaction,
+               class_name: '::Barion::PaymentTransaction',
+               foreign_key: :payee_transactions_id,
+               inverse_of: :payee_transactions,
+               optional: true
+    has_many :payee_transactions,
+             class_name: '::Barion::PaymentTransaction',
+             foreign_key: :payee_transactions_id,
+             inverse_of: :parent_transaction,
+             dependent: :destroy
     has_many :items,
              inverse_of: :payment_transaction,
              after_add: :calc_total,
@@ -66,13 +76,21 @@ module Barion
     attribute :total, :decimal, default: 0.0
     attribute :pos_transaction_id, :string
 
+    validates :payment, presence: true, unless: :payee_transaction?
     validates :payee, presence: true
     validates :status, presence: true
     validates :pos_transaction_id, presence: true
-    validates :items, presence: true
+    validates :items, presence: true, unless: :payee_transaction?
+    validates :total, numericality: { greater_than: 0 }, if: :payee_transaction?
     validates_associated :items
+    validates_associated :payee_transactions
+    validate :payee_transactions_total_within_parent_total, if: -> { payee_transactions.any? }
 
     after_initialize :set_defaults
+
+    def payee_transaction?
+      parent_transaction.present? || payee_transactions_id.present?
+    end
 
     def currency=(val = nil)
       super(val || payment&.currency)
@@ -89,34 +107,28 @@ module Barion
     end
 
     def serialize_options
-      { except: %i[id status created_at updated_at transaction_type related_id],
-        include: %i[items],
-        map: {
-          keys: {
-            _all: :camelize,
-            pos_transaction_id: 'POSTransactionId'
-          },
-          values: {
-            _all: proc { |v| v.respond_to?(:camelize) ? v.camelize : v },
-            _except: %w[items pos_transaction_id payee comment]
-          }
-        } }
+      includes = []
+      includes << :items unless payee_transaction?
+      includes << :payee_transactions if payee_transactions.any?
+
+      excepts = %i[id status created_at updated_at transaction_type related_id
+                   payee_transactions_id transaction_id transaction_time payer]
+      excepts.push(:payment_id, :currency) if payee_transaction?
+
+      { except: excepts, include: includes,
+        map: { keys: { _all: :camelize, pos_transaction_id: 'POSTransactionId' },
+               values: { _all: proc { |v| v.respond_to?(:camelize) ? v.camelize : v },
+                         _except: %w[items payee_transactions pos_transaction_id payee comment] } } }
     end
 
     def deserialize_options
-      {
-        except: %i[items],
-        map: {
-          keys: {
-            _all: :underscore,
-            POSTransactionId: 'pos_transaction_id'
-          },
-          values: {
-            _all: proc { |v| v.respond_to?(:underscore) ? v.underscore : v },
-            _except: %w[Currency]
-          }
-        }
-      }
+      { except: %i[items],
+        assoc: { payee_transactions: { pos_transaction_id: 'POSTransactionId' } },
+        map: { keys: { _all: :underscore, POSTransactionId: 'pos_transaction_id',
+                       PayeeTransactions: 'payee_transactions' },
+               values: { _all: proc { |v| v.respond_to?(:underscore) ? v.underscore : v },
+                         _except: %w[Currency PayeeTransactions POSTransactionId
+                                     TransactionId RelatedId Payee Comment Payer] } } }
     end
 
     protected
@@ -129,6 +141,15 @@ module Barion
 
     def calc_total(_item)
       self.total = calc_item_totals
+    end
+
+    def payee_transactions_total_within_parent_total
+      return if total.nil?
+
+      payee_sum = payee_transactions.sum { |pt| pt.total.to_d }
+      return if payee_sum <= total.to_d
+
+      errors.add(:payee_transactions, 'sum of totals cannot exceed transaction total')
     end
   end
 end

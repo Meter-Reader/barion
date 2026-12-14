@@ -344,5 +344,81 @@ module Barion
       assert_equal 'Test', @transaction.related_id
       refute @transaction.as_json['RelatedId']
     end
+
+    test 'payee_transactions are omitted from json when empty' do
+      refute @json.key?('PayeeTransactions')
+    end
+
+    test 'payee_transactions can be attached without items or direct payment and serialized' do
+      @transaction.items.first.assign_attributes(quantity: 1, unit_price: 100)
+      @transaction.total = 100
+      sub_tx = @transaction.payee_transactions.build(
+        pos_transaction_id: 'SubTr1',
+        payee: 'seller@example.com',
+        total: 60.0,
+        comment: 'Seller payout'
+      )
+      fee_tx = @transaction.payee_transactions.build(
+        pos_transaction_id: 'SubTr2',
+        payee: 'platform@example.com',
+        total: 25.0
+      )
+
+      assert_predicate sub_tx, :payee_transaction?
+      assert_valid sub_tx
+      assert_valid fee_tx
+      assert_valid @transaction
+
+      json = @transaction.as_json
+
+      assert_equal 2, json['PayeeTransactions'].size
+      assert_equal(
+        {
+          'POSTransactionId' => 'SubTr1',
+          'Payee' => 'seller@example.com',
+          'Total' => '60.0',
+          'Comment' => 'Seller payout'
+        },
+        json['PayeeTransactions'][0]
+      )
+      assert_equal(
+        {
+          'POSTransactionId' => 'SubTr2',
+          'Payee' => 'platform@example.com',
+          'Total' => '25.0'
+        },
+        json['PayeeTransactions'][1]
+      )
+    end
+
+    test 'payee_transaction requires positive total' do
+      sub_tx = @transaction.payee_transactions.build(
+        pos_transaction_id: 'SubTr1',
+        payee: 'seller@example.com',
+        total: 0
+      )
+
+      refute_valid sub_tx
+      assert_includes sub_tx.errors[:total], 'must be greater than 0'
+    end
+
+    test 'payee_transactions sum cannot exceed parent transaction total' do
+      @transaction.items.first.assign_attributes(quantity: 1, unit_price: 100)
+      @transaction.total = 100
+      @transaction.payee_transactions.build(
+        pos_transaction_id: 'SubTr1',
+        payee: 'seller@example.com',
+        total: 70.0
+      )
+      @transaction.payee_transactions.build(
+        pos_transaction_id: 'SubTr2',
+        payee: 'contributor@example.com',
+        total: 35.0
+      )
+
+      refute_valid @transaction
+      assert_includes @transaction.errors[:payee_transactions],
+                      'sum of totals cannot exceed transaction total'
+    end
   end
 end

@@ -25,7 +25,7 @@ module Barion
         convert_values(result, map[:values], &map[:values][:_all]) if map.key?(:values)
         convert_keys(result, map[:keys], &map[:keys][:_all]) if map.key?(:keys)
       end
-      result.compact!
+      result.compact
     end
 
     def deserialize(hash, options = {})
@@ -50,12 +50,7 @@ module Barion
 
         association = self.class.reflect_on_association(key)
         if association
-          (model_key_name, key_name) = associations[key.to_sym].shift
-          value.each do |params|
-            id = params[key_name]
-            item = association.klass.send("find_by_#{model_key_name}", id)
-            item.send(:process_response, params.compact!)
-          end
+          process_association_response(key, value, association, associations)
         elsif respond_to?("#{key}=")
           send("#{key}=", value)
         end
@@ -63,6 +58,20 @@ module Barion
     end
 
     private
+
+    def process_association_response(key, value, association, associations)
+      (model_key_name, key_name) = associations[key.to_sym].shift
+      collection = send(key)
+      value&.each do |params|
+        id = params[key_name]
+        item = collection.detect { |record| record.public_send(model_key_name) == id } ||
+               association.klass.send("find_by_#{model_key_name}", id)
+        next unless item
+
+        item.send(:process_response, params.compact)
+        item.save(validate: false) if item.persisted?
+      end
+    end
 
     def convert_keys(hash, map, &)
       hash.transform_keys! { |k| map.fetch(k.to_sym, k) unless k.nil? }

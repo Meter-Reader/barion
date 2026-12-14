@@ -194,6 +194,46 @@ payment.refund(10.0, comment: 'Customer request')
 payment.refund
 ```
 
+#### Facilitated payments (`PayeeTransactions`)
+
+For marketplace or platform scenarios described in [Barion Facilitated Payments](https://docs.barion.com/Facilitated_payments), a `::Barion::PaymentTransaction` can include nested `payee_transactions` to automatically distribute funds to sellers or contributors once the primary transaction succeeds:
+
+```ruby
+payment = ::Barion::Payment.new(currency: 'EUR')
+transaction = payment.payment_transactions.build(
+  pos_transaction_id: 'ORDER-100',
+  payee: 'facilitator@example.com'
+)
+transaction.items.build(
+  name: 'Marketplace item',
+  description: 'Sold via platform',
+  quantity: 1,
+  unit: 'pcs',
+  unit_price: 100.0
+)
+
+# Distribute funds from the primary transaction to sellers/contributors
+transaction.payee_transactions.build(
+  pos_transaction_id: 'PAYOUT-SELLER-1',
+  payee: 'seller@example.com',
+  total: 85.0,
+  comment: 'Seller payout'
+)
+transaction.payee_transactions.build(
+  pos_transaction_id: 'PAYOUT-AGENT-1',
+  payee: 'agent@example.com',
+  total: 10.0,
+  comment: 'Agent commission'
+)
+
+payment.save!
+payment.execute
+```
+
+* Child `payee_transactions` do not require `items` or a direct `payment` association.
+* Each `payee_transaction` must have a positive `total`, and the sum of `payee_transactions` totals cannot exceed the parent transaction's `total`.
+* `PayeeTransactions` are omitted when empty, serialized in `/v2/Payment/Start` when present, and updated automatically on `execute` and `refresh_state`.
+
 #### Per-payment credentials and environment
 
 While `::Barion.config` provides global defaults, individual `::Barion::Payment` instances can override `poskey`, `sandbox`, and `acronym` (for example in multi-store setups):
