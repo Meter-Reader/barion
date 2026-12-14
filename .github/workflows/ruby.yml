@@ -36,6 +36,22 @@ jobs:
         run: bundle exec rails db:migrate
       - name: Run tests
         run: bundle exec rails test
+      - name: Generate junit.xml
+        if: ${{ !cancelled() }}
+        run: |
+          bundle exec ruby -r nokogiri -e '
+            root = Nokogiri::XML("<testsuites/>")
+            Dir.glob("test-results/TEST-*.xml").sort.each do |file|
+              doc = Nokogiri::XML(File.read(file))
+              doc.css("testsuite").each { |ts| root.root.add_child(ts) }
+            end
+            File.write("junit.xml", root.to_xml)
+          '
+      - name: Upload test results to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/test-results-action@v1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
       - uses: codecov/codecov-action@v4
         with:
           token: ${{ secrets.CODECOV_TOKEN }} # not required for public repos
